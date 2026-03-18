@@ -1,0 +1,83 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: programs
+    // Document ID: [auto-generated]
+    // Fields:
+    //   - userId: string (required) - The ID of the user who owns the program.
+    //   - title: string (required) - The title of the program.
+    //   - code: string (required) - The Prolog code.
+    //   - createdAt: timestamp (required) - When the program was created.
+    //   - updatedAt: timestamp (required) - When the program was last updated.
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    // Domain Validators
+    function isValidProgram(data) {
+      return hasOnlyAllowedFields(['userId', 'title', 'code', 'createdAt', 'updatedAt']) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() < 128 &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 256 &&
+             data.code is string && data.code.size() < 1048576 && // Max 1MB code
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidSharedSnippet(data) {
+      return hasOnlyAllowedFields(['code', 'query', 'createdAt']) &&
+             data.code is string && data.code.size() < 1048576 &&
+             data.query is string && data.query.size() < 1024 &&
+             data.createdAt is timestamp;
+    }
+
+    match /programs/{programId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && 
+                    isValidProgram(request.resource.data) && 
+                    isOwner(request.resource.data.userId);
+      allow update: if isDocOwner() && 
+                    isValidProgram(request.resource.data) && 
+                    isOwner(request.resource.data.userId) &&
+                    request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isDocOwner();
+    }
+
+    match /shared_snippets/{snippetId} {
+      allow read: if true;
+      allow create: if isValidSharedSnippet(request.resource.data);
+      allow update: if false; // Immutable
+      allow delete: if false; // Only deleted by TTL or admin
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "SWI-Prolog Compiler by Ahmad Raza",
+  "description": "A full-stack web application that allows users to write, execute, and save Prolog code directly in the browser.",
+  "requestFramePermissions": ["clipboard-write", "clipboard-read"]
+}
